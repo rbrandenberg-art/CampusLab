@@ -1,0 +1,33 @@
+Hay que esperar a que se inicien las maquinas
+
+Paso 1: Entrar a ec2 bd 
+docker start campuslab-oracle
+docker exec -it campuslab-oracle bash
+
+Paso 2: Iniciar el backapps
+cd CampusLab/infra/apps/
+docker-compose up -d
+
+Paso 3: Iniciar el front(apps)
+cd CampusLab/CampuLab
+docker start campuslab-front
+
+Paso 4: Abrir rabbitmq
+cd CampusLab/infra/mq
+docker-compose up -d
+
+Paso 5: Abrir kafka
+cd CampusLab/infra/kafka
+docker-compose up -d
+
+Una vez iniciados todos los servicios comprobar si funcionan, deben estar todos los servicios en up
+docker ps -a 
+
+Crear el tunel, en la terminal deben colocar la ruta de las keys campuslab-key.pem y la ip publica del frontend
+ssh -i "C:\LaRuta\campuslab-key.pem" -L 5173:localhost:80 ec2-user@<Ip_publica_front
+
+Para ingresar a la pagina
+http://localhost:5173/
+
+Abrir RabbitMQ
+http://Ip_publica_mq:15672/

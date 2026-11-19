@@ -21,10 +21,9 @@ docker-compose up -d
 Crear el tunel
 ssh -i "C:\Users\rhudy\Downloads\campuslab-key.pem" -L 5173:localhost:80 ec2-user@<Ip_publica_front
 http://localhost:5173/
-
+100.48.100.26
 Abrir RabbitMQ
 http://Ip_publica_mq:15672/
-
 
 Configuracion manual db
 docker exec -it campuslab-oracle sqlplus sys/campuslab-admin@localhost/FREE as sysdba
@@ -62,3 +61,5 @@ docker exec -it campuslab-kafka-broker kafka-topics --create --topic bookings.ev
 
 docker stop campuslab-notify campuslab-report
 docker start campuslab-notify campuslab-report
+
+docker logs --tail 50 -f campuslab-notify
