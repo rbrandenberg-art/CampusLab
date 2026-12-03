@@ -48,7 +48,16 @@ export async function apiFetch(path: string, options: ApiFetchOptions): Promise<
     });
 
     if (!response.ok) {
-        throw new Error(`Error ${response.status} al llamar ${path}`);
+        // Los microservicios responden {status, error, message}; mostramos el motivo real.
+        const text = await response.text().catch(() => "");
+        let detail = text;
+        try {
+            const json = JSON.parse(text) as { message?: string; error?: string };
+            detail = json.message || json.error || text;
+        } catch {
+            // cuerpo no-JSON: se usa tal cual
+        }
+        throw new Error(`Error ${response.status}${detail ? `: ${detail.slice(0, 300)}` : ` al llamar ${path}`}`);
     }
 
     return response;

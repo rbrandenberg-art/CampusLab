@@ -33,6 +33,10 @@ public class BookingFact {
     @Column(name = "occurred_at", nullable = false)
     private Instant occurredAt;
 
+    /** eventId del EventEnvelope. UNIQUE = idempotencia ante re-entregas de Kafka. */
+    @Column(name = "event_id", length = 36, unique = true)
+    private String eventId;
+
     public BookingFact() {
     }
 
@@ -81,5 +85,13 @@ public class BookingFact {
 
     public void setOccurredAt(Instant occurredAt) {
         this.occurredAt = occurredAt;
+    }
+
+    public String getEventId() {
+        return eventId;
+    }
+
+    public void setEventId(String eventId) {
+        this.eventId = eventId;
     }
 }
