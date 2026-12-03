@@ -5,6 +5,7 @@ import type { EventMessage, AuthenticationResult } from "@azure/msal-browser";
 import { MsalProvider } from "@azure/msal-react";
 import { msalConfig } from "./authConfig";
 import App from "./App";
+import "./index.css";
 
 const msalInstance = new PublicClientApplication(msalConfig);
 
