@@ -23,7 +23,7 @@ interface Result<T> {
  * "loading" se deriva: estamos cargando mientras el último resultado
  * guardado no corresponda a la petición actual (path + recargas).
  */
-export function useApiData<T>(path: string): ApiState<T> {
+export function useApiData<T>(path: string | null): ApiState<T> {
     const { instance, accounts } = useMsal();
     const account = accounts[0];
     const [tick, setTick] = useState(0);
@@ -33,6 +33,8 @@ export function useApiData<T>(path: string): ApiState<T> {
     const reload = useCallback(() => setTick((t) => t + 1), []);
 
     useEffect(() => {
+        // path null = no consultar (p. ej. el rol no tiene acceso a ese endpoint)
+        if (path === null) return;
         let cancelled = false;
 
         apiFetch(path, { instance, account })
@@ -50,6 +52,10 @@ export function useApiData<T>(path: string): ApiState<T> {
             cancelled = true;
         };
     }, [key, path, instance, account]);
+
+    if (path === null) {
+        return { data: null, error: null, loading: false, reload };
+    }
 
     const loading = result?.key !== key;
     return {

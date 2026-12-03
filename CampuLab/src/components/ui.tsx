@@ -84,6 +84,44 @@ export function ErrorState({
     );
 }
 
+/** Ventana modal simple. Cierra con Escape o clic en el fondo. */
+export function Modal({
+    title,
+    onClose,
+    children,
+}: {
+    title: string;
+    onClose: () => void;
+    children: ReactNode;
+}) {
+    return (
+        <div
+            className="modal-backdrop"
+            onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+            onKeyDown={(e) => e.key === "Escape" && onClose()}
+        >
+            <div className="card modal" role="dialog" aria-modal="true" aria-label={title}>
+                <div className="card-header">
+                    <h2>{title}</h2>
+                    <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Cerrar">
+                        ✕
+                    </button>
+                </div>
+                <div className="card-pad">{children}</div>
+            </div>
+        </div>
+    );
+}
+
+export function FormError({ message }: { message: string | null }) {
+    if (!message) return null;
+    return (
+        <p className="form-error" role="alert">
+            <Icon name="alert" size={16} /> {message}
+        </p>
+    );
+}
+
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
     return (
         <div className="state">

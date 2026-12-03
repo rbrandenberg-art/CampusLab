@@ -48,6 +48,13 @@ public class AuditEvent {
     @Column(name = "raw_payload")
     private String rawPayload;
 
+    /**
+     * eventId del EventEnvelope. UNIQUE = idempotencia: si Kafka re-entrega el
+     * mismo evento (at-least-once), no se guarda dos veces.
+     */
+    @Column(name = "event_id", length = 36, unique = true)
+    private String eventId;
+
     protected AuditEvent() {
         // JPA
     }
@@ -98,5 +105,13 @@ public class AuditEvent {
 
     public String getRawPayload() {
         return rawPayload;
+    }
+
+    public String getEventId() {
+        return eventId;
+    }
+
+    public void setEventId(String eventId) {
+        this.eventId = eventId;
     }
 }

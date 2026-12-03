@@ -11,6 +11,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -23,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class AuditEventService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuditEventService.class);
 
     /** Nombres de campo candidatos dentro del payload para cada dato normalizado. */
     private static final List<String> BOOKING_ID_FIELDS = List.of("bookingId", "reservaId");
@@ -43,6 +47,14 @@ public class AuditEventService {
 
     @Transactional
     public AuditEvent ingest(EventEnvelope<JsonNode> envelope) {
+        // Idempotencia: Kafka entrega "al menos una vez". Si el consumidor cae después
+        // de guardar y antes de confirmar el offset, el mismo evento vuelve a llegar.
+        String eventId = envelope.getEventId() != null ? envelope.getEventId().toString() : null;
+        if (eventId != null && repository.existsByEventId(eventId)) {
+            log.info("[AUDIT] Evento duplicado ignorado (idempotencia) eventId={} type={}", eventId, envelope.getType());
+            return null;
+        }
+
         JsonNode payload = envelope.getPayload();
 
         Long bookingId = firstLong(payload, BOOKING_ID_FIELDS);
@@ -60,6 +72,7 @@ public class AuditEventService {
                 envelope.getTraceId(),
                 envelope.getCorrelationId(),
                 rawPayload);
+        event.setEventId(eventId);
 
         AuditEvent saved = repository.save(event);
         timelinePublisher.publish(saved);
