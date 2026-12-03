@@ -52,6 +52,13 @@ public class BookingEventsConsumer {
             return; // no es un evento de dominio booking.*, se ignora
         }
 
+        // Idempotencia: un evento re-entregado por Kafka no debe contarse dos veces en los KPIs.
+        String eventId = envelope.getEventId() != null ? envelope.getEventId().toString() : null;
+        if (eventId != null && bookingFactRepository.existsByEventId(eventId)) {
+            log.info("[REPORT] Evento duplicado ignorado (idempotencia) eventId={} type={}", eventId, type);
+            return;
+        }
+
         Map<String, Object> payload = envelope.getPayload();
         Long bookingId = extractLong(payload, "bookingId", "booking_id", "id");
         Long resourceId = extractLong(payload, "resourceId", "resource_id");
@@ -59,6 +66,7 @@ public class BookingEventsConsumer {
         Instant occurredAt = envelope.getTimestamp() != null ? envelope.getTimestamp() : Instant.now();
 
         BookingFact fact = new BookingFact(bookingId, resourceId, status, occurredAt);
+        fact.setEventId(eventId);
         bookingFactRepository.save(fact);
         log.debug("BookingFact registrado: bookingId={}, resourceId={}, status={}, occurredAt={}",
                 bookingId, resourceId, status, occurredAt);

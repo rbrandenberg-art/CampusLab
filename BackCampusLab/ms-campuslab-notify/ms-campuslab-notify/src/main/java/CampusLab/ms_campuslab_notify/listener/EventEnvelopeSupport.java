@@ -28,6 +28,11 @@ final class EventEnvelopeSupport {
         if (envelope.getPayload() == null || envelope.getPayload().isNull()) {
             throw new IllegalArgumentException("EventEnvelope inválido en " + queueName + ": falta 'payload'");
         }
+        // Demo de DLQ: un payload con "forceFail": true simula un error de
+        // procesamiento -> el listener hace NACK sin requeue -> cmd.dead.dlx -> *.dlq
+        if (envelope.getPayload().path("forceFail").asBoolean(false)) {
+            throw new IllegalStateException("Fallo simulado (forceFail=true) en " + queueName);
+        }
     }
 
     static String textOrDefault(JsonNode payload, String field, String defaultValue) {

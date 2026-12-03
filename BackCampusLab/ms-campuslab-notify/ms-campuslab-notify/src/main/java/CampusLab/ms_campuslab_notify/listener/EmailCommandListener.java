@@ -33,8 +33,6 @@ public class EmailCommandListener {
             String destinatario = textOrDefault(payload, "studentEmail", textOrDefault(payload, "email", "desconocido"));
             String bookingId = textOrDefault(payload, "bookingId", "n/a");
 
-            // TODO: (Opcional) Si quieres probar la DLQ, lanza una excepción intencionalmente aquí.
-            // if (destinatario.equals("desconocido")) throw new RuntimeException("Email inválido");
 
             log.info("[NOTIFY][EMAIL] Envío simulado -> tipo={} destinatario={} bookingId={} eventId={} traceId={} payload={}",
                     envelope.getType(), destinatario, bookingId, envelope.getEventId(), envelope.getTraceId(), payload);
