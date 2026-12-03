@@ -54,9 +54,12 @@ sudo mkswap /swapfile
 sudo swapon /swapfile
 echo '/swapfile swap swap defaults 0 0' | sudo tee -a /etc/fstab
 
-para el kafka
-docker volume rm campuslab-kafka-data
-docker exec -it campuslab-kafka-broker kafka-topics --create --topic bookings.events --bootstrap-server localhost:9092 --partitions 1 --replication-factor 1
+para el kafka (CLUSTER: 3 zookeeper + 3 brokers, ver infra/CLUSTERS.md)
+YA NO crear topicos a mano: los crea ms-campuslab-kafka con 3 particiones y replica 3.
+Si un broker no arranca con "NodeExists", reiniciar ese broker:
+docker restart campuslab-kafka-1
+Ver topicos:
+docker exec -it campuslab-kafka-1 kafka-topics --bootstrap-server campuslab-kafka-1:9092 --describe
 
 
 docker stop campuslab-notify campuslab-report

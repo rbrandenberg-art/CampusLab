@@ -18,7 +18,11 @@ x-common-env: &common-env
   RABBITMQ_PORT: 5672
   RABBITMQ_USERNAME: guest
   RABBITMQ_PASSWORD: guest
-  KAFKA_BOOTSTRAP_SERVERS: 10.0.12.147:9092
+  # Clúster RabbitMQ (2 nodos): Spring prueba ambos y se reconecta al que esté vivo.
+  # Tiene prioridad sobre RABBITMQ_HOST/PORT.
+  SPRING_RABBITMQ_ADDRESSES: 10.0.12.254:5672,10.0.12.254:5673
+  # Clúster Kafka (3 brokers)
+  KAFKA_BOOTSTRAP_SERVERS: 10.0.12.147:9092,10.0.12.147:9093,10.0.12.147:9094
 
 services:
   bookings:
@@ -112,7 +116,7 @@ services:
     container_name: campuslab-kafka-admin
     environment:
       <<: *common-env
-      KAFKA_REPLICATION_FACTOR: 1
+      KAFKA_REPLICATION_FACTOR: 3
     ports:
       - "8087:8087"
     networks:

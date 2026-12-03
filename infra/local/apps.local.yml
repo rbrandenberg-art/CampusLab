@@ -1,0 +1,32 @@
+# Override LOCAL para infra/apps/docker-compose.yml.
+# Reemplaza las IPs privadas de AWS (10.0.x.x) por los nombres de contenedor
+# dentro de la red docker campuslab-net, y limita el heap de cada JVM.
+#
+# Uso (desde infra/apps):
+#   docker compose -f docker-compose.yml -f ../local/apps.local.yml up -d --build
+
+x-local-env: &local-env
+  DB_HOST: campuslab-oracle
+  DB_PORT: "1521"
+  DB_SERVICE: FREEPDB1
+  SPRING_RABBITMQ_ADDRESSES: campuslab-rabbitmq-1:5672,campuslab-rabbitmq-2:5672
+  KAFKA_BOOTSTRAP_SERVERS: campuslab-kafka-1:9092,campuslab-kafka-2:9092,campuslab-kafka-3:9092
+  JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m -XX:+UseSerialGC"
+
+services:
+  bookings:
+    environment: *local-env
+  catalog:
+    environment: *local-env
+  notify:
+    environment: *local-env
+  audit:
+    environment: *local-env
+  report:
+    environment: *local-env
+  bff:
+    environment: *local-env
+  rabbitmq-admin:
+    environment: *local-env
+  kafka-admin:
+    environment: *local-env

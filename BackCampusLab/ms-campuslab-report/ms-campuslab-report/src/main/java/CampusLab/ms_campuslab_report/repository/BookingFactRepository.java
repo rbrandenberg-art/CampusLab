@@ -11,4 +11,7 @@ public interface BookingFactRepository extends JpaRepository<BookingFact, Long> 
     List<BookingFact> findByOccurredAtBetween(Instant from, Instant to);
 
     List<BookingFact> findByStatusAndOccurredAtBetween(String status, Instant from, Instant to);
+
+    /** Idempotencia: ¿ya se registró este evento del envelope? */
+    boolean existsByEventId(String eventId);
 }

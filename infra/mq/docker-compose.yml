@@ -1,36 +1,96 @@
 name: campuslab-mq
 
-# El enunciado pide un clúster de 2 nodos RabbitMQ para las evaluaciones en EC2
-# (ec2-mq). Para el entorno de desarrollo local se levanta un solo nodo: un
-# clúster real de RabbitMQ en un solo host Docker Desktop añade fragilidad
-# (erlang cookie compartido, resolución de hostnames) sin aportar valor para
-# probar la lógica de negocio. El clúster de 2 nodos se arma en la fase de
-# despliegue a EC2 (infra/aws), reutilizando esta misma imagen.
+# Clúster RabbitMQ de 2 nodos.
+#
+# - Ambos nodos comparten el mismo Erlang cookie (requisito para formar clúster)
+#   y se descubren con cluster.conf (classic_config).
+# - Las colas de CampusLab son "classic": por defecto viven en un solo nodo.
+#   rabbitmq-init aplica la policy "ha-cmd" que las replica (mirroring) en
+#   ambos nodos, así si se cae uno los mensajes siguen disponibles en el otro.
+#   (Las quorum queues necesitan mayoría: con 2 nodos no toleran la caída de 1.)
+# - Las apps se conectan a los dos nodos con SPRING_RABBITMQ_ADDRESSES
+#   (host:5672,host:5673) y se reconectan al nodo vivo si uno falla.
+#
+# Puertos en el host:  nodo 1 -> AMQP 5672, UI 15672
+#                      nodo 2 -> AMQP 5673, UI 15673
+
+x-rabbit: &rabbit
+  image: rabbitmq:3.13-management
+  restart: unless-stopped
+  networks:
+    - campuslab-net
+
+x-rabbit-env: &rabbit-env
+  # Mismo Erlang cookie en todos los nodos (y en rabbitmqctl) = pueden formar clúster.
+  # Se pasa como argumento de Erlang: la variable RABBITMQ_ERLANG_COOKIE está
+  # deprecada y en esta imagen deja el archivo .erlang.cookie sin permisos de lectura.
+  RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "-setcookie campuslab-rabbit-cluster-cookie"
+  RABBITMQ_CTL_ERL_ARGS: "-setcookie campuslab-rabbit-cluster-cookie"
+  RABBITMQ_DEFAULT_USER: guest
+  RABBITMQ_DEFAULT_PASS: guest
 
 services:
-  rabbitmq:
-    image: rabbitmq:3-management
-    container_name: campuslab-rabbitmq
-    environment:
-      RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
+  rabbitmq-1:
+    <<: *rabbit
+    container_name: campuslab-rabbitmq-1
+    hostname: campuslab-rabbitmq-1
+    environment: *rabbit-env
     ports:
-      - "5672:5672"   # AMQP
-      - "15672:15672" # Management UI
+      - "5672:5672"
+      - "15672:15672"
     volumes:
-      - campuslab-rabbitmq-data:/var/lib/rabbitmq
+      - ./cluster.conf:/etc/rabbitmq/conf.d/20-cluster.conf:ro
+      - campuslab-rabbitmq1-data:/var/lib/rabbitmq
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 15s
       timeout: 10s
       retries: 10
       start_period: 30s
-    networks:
-      - campuslab-net
+
+  rabbitmq-2:
+    <<: *rabbit
+    container_name: campuslab-rabbitmq-2
+    hostname: campuslab-rabbitmq-2
+    environment: *rabbit-env
+    depends_on:
+      rabbitmq-1:
+        condition: service_healthy
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+    volumes:
+      - ./cluster.conf:/etc/rabbitmq/conf.d/20-cluster.conf:ro
+      - campuslab-rabbitmq2-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # Tarea de una sola vez: espera el clúster y aplica la policy de mirroring.
+  rabbitmq-init:
+    <<: *rabbit
+    container_name: campuslab-rabbitmq-init
+    restart: "no"
+    environment: *rabbit-env
+    depends_on:
+      rabbitmq-2:
+        condition: service_healthy
+    entrypoint: ["sh", "-c"]
+    command:
+      - >
+        rabbitmqctl -n rabbit@campuslab-rabbitmq-1 await_startup &&
+        rabbitmqctl -n rabbit@campuslab-rabbitmq-1 set_policy ha-cmd '^q\.cmd\.'
+        '{"ha-mode":"all","ha-sync-mode":"automatic"}' --apply-to queues &&
+        rabbitmqctl -n rabbit@campuslab-rabbitmq-1 cluster_status
 
 volumes:
-  campuslab-rabbitmq-data:
-    name: campuslab-rabbitmq-data
+  campuslab-rabbitmq1-data:
+    name: campuslab-rabbitmq1-data
+  campuslab-rabbitmq2-data:
+    name: campuslab-rabbitmq2-data
 
 networks:
   campuslab-net:
