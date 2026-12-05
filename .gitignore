@@ -1,0 +1,15 @@
+# Dependencias y compilados
+node_modules/
+target/
+dist/
+build/
+
+# Entorno local
+.env.local
+*.log
+.idea/
+.vscode/
+
+# Llaves y certificados
+*.pem
+*.key
