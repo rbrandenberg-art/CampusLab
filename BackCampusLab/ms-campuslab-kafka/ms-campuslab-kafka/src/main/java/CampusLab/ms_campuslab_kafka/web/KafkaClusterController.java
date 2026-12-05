@@ -12,16 +12,21 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.apache.kafka.clients.admin.AdminClient;
+import org.apache.kafka.clients.admin.AlterConfigOp;
+import org.apache.kafka.clients.admin.Config;
+import org.apache.kafka.clients.admin.ConfigEntry;
 import org.apache.kafka.clients.admin.ConsumerGroupDescription;
 import org.apache.kafka.clients.admin.ConsumerGroupListing;
 import org.apache.kafka.clients.admin.DescribeClusterResult;
 import org.apache.kafka.clients.admin.ListOffsetsResult.ListOffsetsResultInfo;
+import org.apache.kafka.clients.admin.NewPartitions;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.admin.OffsetSpec;
 import org.apache.kafka.clients.admin.TopicDescription;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.Node;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.config.ConfigResource;
 import org.apache.kafka.common.errors.TopicExistsException;
 import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
 import org.springframework.http.HttpStatus;
@@ -32,6 +37,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -44,7 +50,12 @@ import org.springframework.web.bind.annotation.RestController;
  *   GET    /api/admin/kafka/topics/{name}/partitions líder, réplicas e ISR por partición
  *   GET    /api/admin/kafka/consumer-groups         offset confirmado, log-end-offset y lag
  *   POST   /api/admin/kafka/topics                  crear tópico
+ *   GET    /api/admin/kafka/topics/{name}/config     configuración propia del tópico
+ *   PUT    /api/admin/kafka/topics/{name}/config     modificar configuración (p. ej. retention.ms)
+ *   PUT    /api/admin/kafka/topics/{name}/partitions aumentar el número de particiones
  *   DELETE /api/admin/kafka/topics/{name}           borrar tópico (no los del sistema)
+ *
+ * Los tópicos del sistema no se pueden borrar ni modificar desde la API (409).
  *
  * Protegido para rol ADMIN (ver config.SecurityConfig).
  */
@@ -82,6 +93,14 @@ public class KafkaClusterController {
             List<PartitionLagView> partitions) {}
 
     public record CreateTopicRequest(String name, int partitions, short replicationFactor) {}
+
+    /** Configuraciones a cambiar, p. ej. {"retention.ms": "86400000"}. */
+    public record UpdateConfigRequest(Map<String, String> configs) {}
+
+    /** Nuevo total de particiones. Kafka solo permite aumentarlas, nunca reducirlas. */
+    public record UpdatePartitionsRequest(int partitions) {}
+
+    public record TopicConfigView(String topic, Map<String, String> configs) {}
 
     // ---------- Endpoints ----------
 
@@ -181,6 +200,53 @@ public class KafkaClusterController {
         }
     }
 
+    @GetMapping("/topics/{name}/config")
+    public TopicConfigView topicConfig(@PathVariable String name) throws Exception {
+        ConfigResource resource = new ConfigResource(ConfigResource.Type.TOPIC, name);
+        try (AdminClient admin = adminClient()) {
+            Config config = await(admin.describeConfigs(List.of(resource)).all()).get(resource);
+            Map<String, String> custom = config.entries().stream()
+                    .filter(e -> e.source() == ConfigEntry.ConfigSource.DYNAMIC_TOPIC_CONFIG)
+                    .collect(Collectors.toMap(ConfigEntry::name, ConfigEntry::value, (a, b) -> a,
+                            java.util.TreeMap::new));
+            return new TopicConfigView(name, custom);
+        }
+    }
+
+    @PutMapping("/topics/{name}/config")
+    public ResponseEntity<String> updateTopicConfig(@PathVariable String name,
+            @RequestBody UpdateConfigRequest request) throws Exception {
+        if (PROTECTED_TOPICS.contains(name)) {
+            return protectedTopic(name);
+        }
+        if (request.configs() == null || request.configs().isEmpty()) {
+            return ResponseEntity.badRequest().body("Indica al menos una configuración en 'configs'.");
+        }
+        ConfigResource resource = new ConfigResource(ConfigResource.Type.TOPIC, name);
+        List<AlterConfigOp> ops = request.configs().entrySet().stream()
+                .map(e -> new AlterConfigOp(new ConfigEntry(e.getKey(), e.getValue()), AlterConfigOp.OpType.SET))
+                .toList();
+        try (AdminClient admin = adminClient()) {
+            await(admin.incrementalAlterConfigs(Map.of(resource, ops)).all());
+            return ResponseEntity.ok("Tópico '" + name + "' actualizado: " + request.configs() + ".");
+        }
+    }
+
+    @PutMapping("/topics/{name}/partitions")
+    public ResponseEntity<String> updatePartitions(@PathVariable String name,
+            @RequestBody UpdatePartitionsRequest request) throws Exception {
+        if (PROTECTED_TOPICS.contains(name)) {
+            return protectedTopic(name);
+        }
+        if (request.partitions() < 1 || request.partitions() > 50) {
+            return ResponseEntity.badRequest().body("partitions debe estar entre 1 y 50.");
+        }
+        try (AdminClient admin = adminClient()) {
+            await(admin.createPartitions(Map.of(name, NewPartitions.increaseTo(request.partitions()))).all());
+            return ResponseEntity.ok("Tópico '" + name + "' ahora tiene " + request.partitions() + " particiones.");
+        }
+    }
+
     @DeleteMapping("/topics/{name}")
     public ResponseEntity<String> deleteTopic(@PathVariable String name) throws Exception {
         if (PROTECTED_TOPICS.contains(name)) {
@@ -214,6 +280,11 @@ public class KafkaClusterController {
     }
 
     // ---------- Helpers ----------
+
+    private static ResponseEntity<String> protectedTopic(String name) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body("El tópico '" + name + "' es parte de la topología del sistema y no se puede modificar.");
+    }
 
     private AdminClient adminClient() {
         return AdminClient.create(kafkaAdmin.getConfigurationProperties());
